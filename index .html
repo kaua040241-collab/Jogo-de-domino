@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dominó 3D em Primeira Pessoa</title>
+  <style>
+    :root {
+      --bg-dark: #140f0c;
+      --wood-1: #5a3822;
+      --wood-2: #3b2213;
+      --felt-1: #165e3b;
+      --felt-2: #0d3d26;
+      --ivory-1: #fdfaf0;
+      --ivory-2: #e6dec8;
+      --gold: #f4c44e;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 25%, #2c2019 0%, var(--bg-dark) 80%);
+      color: #fff;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* HUD Superior */
+    .hud {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 24px;
+      background: rgba(15, 10, 7, 0.78);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .badge strong {
+      color: var(--gold);
+    }
+
+    .status-banner {
+      font-weight: 600;
+      font-size: 1rem;
+      color: #f8e5b0;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+    }
+
+    button {
+      background: linear-gradient(180deg, #e5b842, #c49123);
+      color: #1f1407;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #8a6413, 0 6px 12px rgba(0, 0, 0, 0.3);
+      transition: transform 0.1s, filter 0.15s;
+    }
+
+    button:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #8a6413;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(0.5);
+    }
+
+    button.secondary {
+      background: linear-gradient(180deg, #4b5563, #374151);
+      color: #fff;
+      box-shadow: 0 3px 0 #1f2937;
+    }
+
+    /* Cena 3D em Primeira Pessoa */
+    .viewport {
+      flex: 1;
+      position: relative;
+      perspective: 1050px;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* Mesa inclinada em perspectiva */
+    .table-3d {
+      position: relative;
+      width: min(92vw, 1180px);
+      height: 76vh;
+      transform-style: preserve-3d;
+      transform: rotateX(46deg) translateY(-28px);
+      background:
+        radial-gradient(circle at 50% 45%, var(--felt-1) 0%, var(--felt-2) 85%);
+      border: 22px solid var(--wood-1);
+      border-radius: 36px;
+      box-shadow:
+        inset 0 0 80px rgba(0, 0, 0, 0.65),
+        inset 0 0 0 4px rgba(244, 196, 78, 0.25),
+        0 35px 60px rgba(0, 0, 0, 0.8),
+        0 18px 0 var(--wood-2);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 28px 34px 90px;
+    }
+
+    /* Mão do Oponente no fundo da mesa */
+    .opponent-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transform: translateZ(10px);
+    }
+
+    .opponent-tile {
+      width: 34px;
+      height: 62px;
+      border-radius: 6px;
+      background: linear-gradient(145deg, #2b2623, #171412);
+      border: 2px solid #4e453f;
+      box-shadow: 0 8px 14px rgba(0, 0, 0, 0.55);
+      position: relative;
+    }
+
+    .opponent-tile::after {
+      content: '';
+      position: absolute;
+      inset: 6px;
+      border-radius: 3px;
+      border: 1px dashed rgba(244, 196, 78, 0.3);
+    }
+
+    /* Tabuleiro central */
+    .board-container {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 10px 18px;
+      overflow-x: auto;
+      overflow-y: visible;
+      transform: translateZ(6px);
+    }
+
+    .board-chain {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 12px 6px;
+      min-height: 110px;
+    }
+
+    /* Pontas válidas para jogar */
+    .drop-zone {
+      width: 58px;
+      height: 58px;
+      border-radius: 10px;
+      border: 3px dashed rgba(244, 196, 78, 0.85);
+      background: rgba(244, 196, 78, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.2rem;
+      color: var(--gold);
+      cursor: pointer;
+      animation: pulse 1.2s infinite ease-in-out;
+      transition: transform 0.15s, background 0.15s;
+      flex-shrink: 0;
+    }
+
+    .drop-zone:hover {
+      background: rgba(244, 196, 78, 0.35);
+      transform: scale(1.1);
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 196, 78, 0.65); }
+      50% { box-shadow: 0 0 18px 6px rgba(244, 196, 78, 0.35); }
+    }
+
+    /* Peça de Dominó (Estilo Marfim 3D) */
+    .tile {
+      display: flex;
+      flex-direction: column;
+      width: 54px;
+      height: 104px;
+      background: linear-gradient(155deg, var(--ivory-1), var(--ivory-2));
+      border-radius: 8px;
+      border: 1px solid #bfb395;
+      box-shadow:
+        0 6px 0 #9f9376,
+        0 12px 18px rgba(0, 0, 0, 0.55);
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    .tile.horizontal {
+      flex-direction: row;
+      width: 84px;
+      height: 44px;
+      box-shadow:
+        0 4px 0 #9f9376,
+        0 8px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    .tile.board-double {
+      width: 44px;
+      height: 84px;
+      box-shadow:
+        0 4px 0 #9f9376,
+        0 8px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    .tile-divider {
+      background: #8c7f63;
+      flex-shrink: 0;
+    }
+
+    .tile:not(.horizontal) .tile-divider {
+      height: 2px;
+      width: 82%;
+      margin: 0 auto;
+    }
+
+    .tile.horizontal .tile-divider {
+      width: 2px;
+      height: 82%;
+      margin: auto 0;
+    }
+
+    .tile-half {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 6px;
+      gap: 2px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .tile.horizontal .tile-half,
+    .tile.board-double .tile-half {
+      padding: 4px;
+    }
+
+    .pip {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #1b1917;
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25);
+    }
+
+    .pip.red { background: #b91c1c; }
+    .tile.horizontal .pip,
+    .tile.board-double .pip {
+      width: 6.5px;
+      height: 6.5px;
+    }
+
+    .tile.play-anim {
+      animation: placeTile 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+
+    @keyframes placeTile {
+      from {
+        opacity: 0;
+        transform: translateY(-28px) scale(1.18);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Mão do Jogador em Primeira Pessoa */
+    .player-hand-wrapper {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      padding-bottom: 16px;
+      background: linear-gradient(to top, rgba(10, 7, 5, 0.92) 35%, transparent);
+    }
+
+    .hand-actions {
+      pointer-events: auto;
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .player-hand {
+      pointer-events: auto;
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      max-width: 96vw;
+      padding: 6px 14px;
+    }
+
+    .player-hand .tile {
+      transform-origin: bottom center;
+    }
+
+    .player-hand .tile.playable:hover {
+      transform: translateY(-16px) scale(1.06);
+      box-shadow:
+        0 10px 0 #9f9376,
+        0 20px 26px rgba(0, 0, 0, 0.65),
+        0 0 0 3px var(--gold);
+    }
+
+    .player-hand .tile.selected {
+      transform: translateY(-24px) scale(1.08);
+      box-shadow:
+        0 12px 0 #9f9376,
+        0 24px 30px rgba(0, 0, 0, 0.7),
+        0 0 0 4px #34d399;
+    }
+
+    .player-hand .tile.disabled {
+      opacity: 0.55;
+      filter: saturate(0.4);
+      cursor: not-allowed;
+    }
+
+    /* Overlay de Fim de Jogo */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: linear-gradient(160deg, #2a1d15, #18110c);
+      border: 2px solid var(--gold);
+      border-radius: 18px;
+      padding: 28px 36px;
+      text-align: center;
+      max-width: 420px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.8);
+    }
+
+    .modal h2 {
+      color: var(--gold);
+      margin-bottom: 10px;
+      font-size: 1.7rem;
+    }
+
+    .modal p {
+      color: #e5ddd1;
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Barra Superior -->
+  <div class="hud">
+    <div class="hud-group">
+      <div class="badge">Você: <strong id="player-score">0</strong> pts</div>
+      <div class="badge">Oponente: <strong id="ai-score">0</strong> pts</div>
+      <div class="badge">Monte: <strong id="boneyard-count">0</strong></div>
+    </div>
+    <div class="status-banner" id="status-text">Carregando mesa...</div>
+    <div class="hud-group">
+      <button class="secondary" id="btn-new-game">Nova Partida</button>
+    </div>
+  </div>
+
+  <!-- Mesa 3D em Primeira Pessoa -->
+  <div class="viewport">
+    <div class="table-3d">
+      <!-- Peças do Oponente -->
+      <div class="opponent-area" id="opponent-hand" title="Peças do Oponente"></div>
+
+      <!-- Tabuleiro -->
+      <div class="board-container">
+        <div class="drop-zone" id="drop-left" style="display:none;" title="Jogar na esquerda"></div>
+        <div class="board-chain" id="board-chain"></div>
+        <div class="drop-zone" id="drop-right" style="display:none;" title="Jogar na direita"></div>
+      </div>
+
+      <div style="height: 20px;"></div>
+    </div>
+  </div>
+
+  <!-- Mão do Jogador -->
+  <div class="player-hand-wrapper">
+    <div class="hand-actions">
+      <button id="btn-draw" disabled>Comprar Peça (Monte)</button>
+      <button id="btn-pass" class="secondary" disabled>Passar a Vez</button>
+    </div>
+    <div class="player-hand" id="player-hand"></div>
+  </div>
+
+  <!-- Modal de Fim de Rodada -->
+  <div class="modal-backdrop" id="end-modal">
+    <div class="modal">
+      <h2 id="modal-title">Fim de Rodada!</h2>
+      <p id="modal-desc"></p>
+      <button id="btn-next-round">Jogar Novamente</button>
+    </div>
+  </div>
+
+  <script>
+    // Mapa de posições dos pontos (pips) numa grade 3x3
+    const PIP_MAP = {
+      0: [],
+      1: [4],
+      2: [0, 8],
+      3: [0, 4, 8],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+
+    let boneyard = [];
+    let playerHand = [];
+    let aiHand = [];
+    let board = []; // Array de { a, b } onde a é o lado esquerdo e b o direito
+    let turn = 'player';
+    let selectedIndex = null;
+    let playerScore = 0;
+    let aiScore = 0;
+    let gameOver = false;
+    let consecutivePasses = 0;
+
+    // Elementos DOM
+    const elBoard = document.getElementById('board-chain');
+    const elPlayerHand = document.getElementById('player-hand');
+    const elOpponentHand = document.getElementById('opponent-hand');
+    const elBoneyard = document.getElementById('boneyard-count');
+    const elStatus = document.getElementById('status-text');
+    const elBtnDraw = document.getElementById('btn-draw');
+    const elBtnPass = document.getElementById('btn-pass');
+    const elDropLeft = document.getElementById('drop-left');
+    const elDropRight = document.getElementById('drop-right');
+    const elPlayerScore = document.getElementById('player-score');
+    const elAiScore = document.getElementById('ai-score');
+    const elModal = document.getElementById('end-modal');
+    const elModalTitle = document.getElementById('modal-title');
+    const elModalDesc = document.getElementById('modal-desc');
+
+    function createDeck() {
+      const deck = [];
+      for (let i = 0; i <= 6; i++) {
+        for (let j = i; j <= 6; j++) {
+          deck.push({ a: i, b: j });
+        }
+      }
+      // Embaralhar (Fisher-Yates)
+      for (let i = deck.length - 1; i > 0; i--) {
+        const k = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[k]] = [deck[k], deck[i]];
+      }
+      return deck;
+    }
+
+    function getEnds() {
+      if (board.length === 0) return null;
+      return {
+        left: board[0].a,
+        right: board[board.length - 1].b
+      };
+    }
+
+    function canPlayTile(tile) {
+      if (board.length === 0) return true;
+      const { left, right } = getEnds();
+      return tile.a === left || tile.b === left || tile.a === right || tile.b === right;
+    }
+
+    function hasValidMove(hand) {
+      return hand.some(canPlayTile);
+    }
+
+    function handSum(hand) {
+      return hand.reduce((acc, t) => acc + t.a + t.b, 0);
+    }
+
+    function createHalfEl(value) {
+      const half = document.createElement('div');
+      half.className = 'tile-half';
+      const active = PIP_MAP[value] || [];
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('div');
+        if (active.includes(i)) {
+          cell.className = 'pip' + (value === 6 ? ' red' : '');
+        }
+        half.appendChild(cell);
+      }
+      return half;
+    }
+
+    function createTileEl(tile, options = {}) {
+      const el = document.createElement('div');
+      el.className = 'tile';
+      if (options.horizontal) el.classList.add('horizontal');
+      if (options.boardDouble) el.classList.add('board-double');
+      if (options.animate) el.classList.add('play-anim');
+
+      el.appendChild(createHalfEl(tile.a));
+      const div = document.createElement('div');
+      div.className = 'tile-divider';
+      el.appendChild(div);
+      el.appendChild(createHalfEl(tile.b));
+      return el;
+    }
+
+    function render() {
+      // Placar e monte
+      elBoneyard.textContent = boneyard.length;
+      elPlayerScore.textContent = playerScore;
+      elAiScore.textContent = aiScore;
+
+      // Mão do oponente
+      elOpponentHand.innerHTML = '';
+      for (let i = 0; i < aiHand.length; i++) {
+        const back = document.createElement('div');
+        back.className = 'opponent-tile';
+        elOpponentHand.appendChild(back);
+      }
+
+      // Tabuleiro
+      elBoard.innerHTML = '';
+      board.forEach((tile) => {
+        const isDouble = tile.a === tile.b;
+        const el = createTileEl(tile, {
+          horizontal: !isDouble,
+          boardDouble: isDouble
+        });
+        elBoard.appendChild(el);
+      });
+
+      // Mão do jogador
+      elPlayerHand.innerHTML = '';
+      const validMoves = turn === 'player' && !gameOver;
+
+      playerHand.forEach((tile, idx) => {
+        const playable = validMoves && canPlayTile(tile);
+        const el = createTileEl(tile);
+        if (playable) el.classList.add('playable');
+        else if (validMoves) el.classList.add('disabled');
+        if (selectedIndex === idx) el.classList.add('selected');
+
+        el.addEventListener('click', () => onPlayerTileClick(idx));
+        elPlayerHand.appendChild(el);
+      });
+
+      // Zonas de destaque (esquerda/direita)
+      elDropLeft.style.display = 'none';
+      elDropRight.style.display = 'none';
+
+      if (turn === 'player' && selectedIndex !== null && board.length > 0 && !gameOver) {
+        const tile = playerHand[selectedIndex];
+        const { left, right } = getEnds();
+        const fitsLeft = tile.a === left || tile.b === left;
+        const fitsRight = tile.a === right || tile.b === right;
+
+        if (fitsLeft) {
+          elDropLeft.style.display = 'flex';
+          elDropLeft.textContent = left;
+        }
+        if (fitsRight) {
+          elDropRight.style.display = 'flex';
+          elDropRight.textContent = right;
+        }
+      }
+
+      // Botões de compra / passar
+      const canMove = hasValidMove(playerHand);
+      elBtnDraw.disabled = !(turn === 'player' && !gameOver && !canMove && boneyard.length > 0);
+      elBtnPass.disabled = !(turn === 'player' && !gameOver && !canMove && boneyard.length === 0);
+    }
+
+    function onPlayerTileClick(idx) {
+      if (turn !== 'player' || gameOver) return;
+      const tile = playerHand[idx];
+      if (!canPlayTile(tile)) return;
+
+      // Mesa vazia: joga direto
+      if (board.length === 0) {
+        playTile(playerHand, idx, 'right');
+        afterMove('player');
+        return;
+      }
+
+      const { left, right } = getEnds();
+      const fitsLeft = tile.a === left || tile.b === left;
+      const fitsRight = tile.a === right || tile.b === right;
+
+      // Se encaixa apenas em um lado, joga imediatamente
+      if (fitsLeft && !fitsRight) {
+        playTile(playerHand, idx, 'left');
+        afterMove('player');
+      } else if (fitsRight && !fitsLeft) {
+        playTile(playerHand, idx, 'right');
+        afterMove('player');
+      } else {
+        // Encaixa nos dois lados: seleciona e destaca as pontas
+        selectedIndex = selectedIndex === idx ? null : idx;
+        elStatus.textContent = selectedIndex !== null
+          ? 'Escolha uma das pontas destacadas na mesa!'
+          : 'Sua vez! Clique em uma peça.';
+        render();
+      }
+    }
+
+    function playTile(hand, idx, side) {
+      const tile = hand.splice(idx, 1)[0];
+      selectedIndex = null;
+      consecutivePasses = 0;
+
+      if (board.length === 0) {
+        board.push({ a: tile.a, b: tile.b });
+      } else if (side === 'left') {
+        const leftEnd = board[0].a;
+        const oriented = tile.b === leftEnd
+          ? { a: tile.a, b: tile.b }
+          : { a: tile.b, b: tile.a };
+        board.unshift(oriented);
+      } else {
+        const rightEnd = board[board.length - 1].b;
+        const oriented = tile.a === rightEnd
+          ? { a: tile.a, b: tile.b }
+          : { a: tile.b, b: tile.a };
+        board.push(oriented);
+      }
+
+      render();
+    }
+
+    function afterMove(who) {
+      if (playerHand.length === 0) {
+        const pts = handSum(aiHand);
+        playerScore += pts;
+        endRound('Você venceu!', `Você bateu todas as peças e somou +${pts} pontos.`);
+        return;
+      }
+      if (aiHand.length === 0) {
+        const pts = handSum(playerHand);
+        aiScore += pts;
+        endRound('Oponente venceu!', `A IA bateu todas as peças e somou +${pts} pontos.`);
+        return;
+      }
+
+      turn = who === 'player' ? 'ai' : 'player';
+      if (turn === 'ai') {
+        elStatus.textContent = 'Oponente pensando...';
+        render();
+        setTimeout(aiTurn, 850);
+      } else {
+        elStatus.textContent = hasValidMove(playerHand)
+          ? 'Sua vez! Clique em uma peça destacada.'
+          : (boneyard.length > 0 ? 'Sem jogadas! Compre uma peça do monte.' : 'Sem jogadas! Passe a vez.');
+        render();
+      }
+    }
+
+    function aiTurn() {
+      if (gameOver) return;
+
+      // Compra até encontrar uma peça jogável
+      while (!hasValidMove(aiHand) && boneyard.length > 0) {
+        aiHand.push(boneyard.pop());
+      }
+
+      const validIndices = [];
+      aiHand.forEach((t, i) => {
+        if (canPlayTile(t)) validIndices.push(i);
+      });
+
+      if (validIndices.length === 0) {
+        consecutivePasses++;
+        elStatus.textContent = 'Oponente passou a vez!';
+        if (consecutivePasse
